@@ -48,7 +48,7 @@ input:focus{outline:2px solid #547c6844;border-color:#547c68}
 
   <section id="step-otp" class="step">
     <h1>Check your email</h1>
-    <p class="lead">Enter the 6-digit code we sent to <strong id="otp-email"></strong>.</p>
+    <p class="lead">Enter the 6-digit code we sent to <strong id="otp-email"></strong>. Check spam; the access-notice email may also include the code.</p>
     <form id="form-otp">
       <label for="otp">Login code</label>
       <input id="otp" name="otp" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" required placeholder="123456">
@@ -108,11 +108,31 @@ async function api(path, opts = {}) {
   return data;
 }
 
+/** Confirm session cookie stuck, then leave login for the app. */
+async function enterApp() {
+  for (let i = 0; i < 6; i++) {
+    try {
+      const me = await api('/api/auth/me');
+      if (me.authenticated && me.totpOk) {
+        location.replace('/index.html');
+        return;
+      }
+    } catch {
+      /* session cookie may need a beat to stick */
+    }
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  showMsg(
+    'Authenticator succeeded, but this browser did not keep the session. Allow cookies for this site, then open /index.html.',
+    'error',
+  );
+}
+
 async function bootstrap() {
   try {
     const me = await api('/api/auth/me');
-    if (me.authenticated) {
-      location.replace('/');
+    if (me.authenticated && me.totpOk) {
+      location.replace('/index.html');
       return;
     }
     if (me.emailVerified) {
@@ -198,7 +218,7 @@ $('form-totp-setup').addEventListener('submit', async (e) => {
       method: 'POST',
       body: JSON.stringify({ code: $('totp-setup-code').value.trim() }),
     });
-    location.replace('/');
+    await enterApp();
   } catch (err) {
     showMsg(err.message, 'error');
   } finally {
@@ -215,7 +235,7 @@ $('form-totp').addEventListener('submit', async (e) => {
       method: 'POST',
       body: JSON.stringify({ code: $('totp-code').value.trim() }),
     });
-    location.replace('/');
+    await enterApp();
   } catch (err) {
     showMsg(err.message, 'error');
   } finally {

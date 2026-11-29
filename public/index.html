@@ -58,7 +58,7 @@ footer{margin-top:50px;border-top:1px solid var(--line);padding-top:20px;display
 let toastTimer;function showToast(message){const el=document.getElementById('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),3000)}
 async function initSession(){
   try{
-    const res=await fetch('/api/auth/me',{credentials:'same-origin'});
+    const res=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
     if(!res.ok){location.replace('/login.html');return}
     const me=await res.json();
     if(!me.authenticated||!me.totpOk){location.replace('/login.html');return}
