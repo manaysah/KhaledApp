@@ -1,4 +1,10 @@
-import { sendLoginCode, normalizeEmail, isValidEmail, notifyAllowlistAccess } from '../lib/email.js';
+import {
+  sendLoginCode,
+  normalizeEmail,
+  isValidEmail,
+  isAdminEmail,
+  notifyAllowlistAccess,
+} from '../lib/email.js';
 import {
   getAllowlistEntry,
   getUser,
@@ -20,6 +26,7 @@ import {
 } from '../lib/session.js';
 import { randomOtp6, sha256Hex, encryptText, decryptText } from '../lib/crypto-util.js';
 import { generateTotpSecret, otpauthUri, verifyTotp } from '../lib/totp.js';
+import { consumeInvite } from '../lib/invite.js';
 import { json, readJson, methodNotAllowed, withCookies } from '../lib/http.js';
 
 const OTP_TTL_SEC = 10 * 60;
@@ -32,6 +39,14 @@ function scheduleAccessNotify(ctx, env, request, detail) {
 }
 
 export async function handleAuth(request, env, pathname, ctx) {
+  if (pathname === '/api/auth/begin') {
+    if (request.method !== 'POST') return methodNotAllowed('POST');
+    return beginLogin(request, env);
+  }
+  if (pathname === '/api/auth/accept-invite') {
+    if (request.method !== 'POST') return methodNotAllowed('POST');
+    return acceptInvite(request, env, ctx);
+  }
   if (pathname === '/api/auth/request-otp') {
     if (request.method !== 'POST') return methodNotAllowed('POST');
     return requestOtp(request, env, ctx);
@@ -67,6 +82,102 @@ export async function handleAuth(request, env, pathname, ctx) {
   return json({ error: 'Not found' }, 404);
 }
 
+/**
+ * Route login by email without requiring Resend for family members.
+ * - admin → email OTP
+ * - enrolled member → authenticator only
+ * - allowlisted but not enrolled → need invite link
+ */
+async function beginLogin(request, env) {
+  const body = await readJson(request);
+  const email = normalizeEmail(body?.email);
+  if (!isValidEmail(email)) {
+    return json({ error: 'Enter a valid email address.' }, 400);
+  }
+
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const allowedIp = await rateLimit(env, `begin-ip:${ip}`, 40, 60 * 60);
+  const allowedEmail = await rateLimit(env, `begin-email:${email}`, 30, 60 * 60);
+  if (!allowedIp || !allowedEmail) {
+    return json({ error: 'Too many requests. Try again later.' }, 429);
+  }
+
+  const entry = await getAllowlistEntry(env.DB, email);
+  if (!entry) {
+    return json({ error: 'This email is not allowed to sign in.' }, 403);
+  }
+
+  if (isAdminEmail(email) || entry.role === 'admin') {
+    return json({
+      ok: true,
+      email,
+      method: 'email_otp',
+      message: 'Admin sign-in uses an email login code.',
+    });
+  }
+
+  const user = await getUser(env.DB, email);
+  const enrolled = !!(user?.totp_confirmed && user?.totp_secret_enc);
+  if (enrolled) {
+    const partial = await createPartialSession(env, email);
+    return withCookies(
+      json({
+        ok: true,
+        email,
+        method: 'totp',
+        next: 'totp_verify',
+        message: 'Enter the code from your authenticator app.',
+      }),
+      [...clearAuthCookies(), setPartialCookie(partial)],
+    );
+  }
+
+  return json({
+    ok: true,
+    email,
+    method: 'invite_required',
+    message:
+      'Ask the family admin for a one-time invite link to set up your authenticator (no email needed).',
+  });
+}
+
+/** One-time invite link → partial session → TFA enroll (or verify if already set). */
+async function acceptInvite(request, env, ctx) {
+  const body = await readJson(request);
+  const token = String(body?.token || '').trim();
+  const consumed = await consumeInvite(env, token);
+  if (!consumed.ok) return json({ error: consumed.error }, 400);
+
+  const entry = await getAllowlistEntry(env.DB, consumed.email);
+  if (!entry) {
+    return json({ error: 'This email is no longer allowed to sign in.' }, 403);
+  }
+
+  const user = await getUser(env.DB, consumed.email);
+  const needsTotpSetup = !user || !user.totp_confirmed || !user.totp_secret_enc;
+
+  const partial = await createPartialSession(env, consumed.email);
+  scheduleAccessNotify(ctx, env, request, {
+    email: consumed.email,
+    event: 'sign_in_started',
+    role: entry.role,
+  });
+
+  return withCookies(
+    json({
+      ok: true,
+      email: consumed.email,
+      role: entry.role,
+      needsTotpSetup,
+      next: needsTotpSetup ? 'totp_setup' : 'totp_verify',
+      message: needsTotpSetup
+        ? 'Invite accepted. Scan the QR to enroll your authenticator.'
+        : 'Invite accepted. Enter your authenticator code.',
+    }),
+    [...clearAuthCookies(), setPartialCookie(partial)],
+  );
+}
+
 async function requestOtp(request, env, ctx) {
   const body = await readJson(request);
   const email = normalizeEmail(body?.email);
@@ -91,6 +202,18 @@ async function requestOtp(request, env, ctx) {
   const entry = await getAllowlistEntry(env.DB, email);
   if (!entry) {
     return json({ error: 'This email is not allowed to sign in.' }, 403);
+  }
+
+  // Family members use invite links + TFA (free). Email OTP is for admin (Resend test inbox).
+  if (!isAdminEmail(email) && entry.role !== 'admin') {
+    return json(
+      {
+        error:
+          'Family members sign in with an invite link (first time) or authenticator app — not email codes. Ask the admin for a link if you have not enrolled yet.',
+        method: 'invite_or_totp',
+      },
+      400,
+    );
   }
 
   const code = randomOtp6();

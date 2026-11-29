@@ -16,12 +16,20 @@ Workers Builds PR checks run `wrangler preview` and require both `[assets]` and 
 ## Auth flow
 
 1. Visitor opens the site → redirected to `/login.html` unless a full session exists.
-2. **Email allowlist** — only emails in D1 `allowlist` may request a login code. Site admin `mhmd.manaysah@gmail.com` is always seeded (bare `@gmail` normalizes to `@gmail.com`).
-3. **Email OTP** — 6-digit code emailed via [Resend](https://resend.com) (or shown in the UI when `AUTH_DEV_MODE=true`).
-4. **TOTP** — after email verification, enroll or verify an authenticator app. Secrets are AES-GCM encrypted at rest.
+2. **Email allowlist** — only emails in D1 `allowlist` may sign in. Site admin `mhmd.manaysah@gmail.com` is always seeded.
+3. **Family (free, no paid domain):** Admin creates a **one-time invite link** on `/admin.html` (WhatsApp/SMS). Recipient opens the link → enrolls TOTP. Later visits: enter email → authenticator code only (no outbound email).
+4. **Admin:** email OTP via [Resend](https://resend.com) (`onboarding@resend.dev` works to the Resend account inbox without a custom domain).
 5. Full session cookie (`olt_sid`) is issued only after TOTP succeeds. The Worker gates `/` and `/admin.html` until then.
-6. **Admin** (`/admin.html`) lists allowlisted emails and can add/revoke (admin row cannot be removed).
-7. **Access alerts** — when an allowlisted email starts sign-in or completes it, a notice is emailed to `ACCESS_NOTIFY_EMAIL` (defaults to the site admin).
+6. **Admin UI** — allow/revoke emails; **Allow + create invite** / **Invite link** returns a shareable URL (`/login.html?invite=…`, 7-day TTL, single-use).
+7. **Access alerts** — optional email to `ACCESS_NOTIFY_EMAIL` when allowlisted sign-in starts/completes (admin inbox).
+
+### Admin steps (invite a family member)
+
+1. Sign in as admin → open `/admin.html`.
+2. Enter their email → **Allow + create invite** (or **Invite link** on an existing row).
+3. **Copy link** and send it (WhatsApp, etc.).
+4. They open the link once, scan the authenticator QR, confirm.
+5. Later they sign in at `/login.html` with email + authenticator code only.
 
 ## Bindings & secrets (do not commit secret values)
 

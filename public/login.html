@@ -40,11 +40,11 @@ input:focus{outline:2px solid #547c6844;border-color:#547c68}
 
   <section id="step-email" class="step active">
     <h1>Private sign-in</h1>
-    <p class="lead">Only family emails on the allowlist can continue. First we email a login code; then you enroll (or unlock with) an authenticator app.</p>
+    <p class="lead">Allowlisted family emails only. Admin uses an email code; family members use an invite link once, then their authenticator app.</p>
     <form id="form-email">
       <label for="email">Email</label>
       <input id="email" name="email" type="email" autocomplete="username" required placeholder="you@example.com">
-      <button class="btn" type="submit">Send login code</button>
+      <button class="btn" type="submit">Continue</button>
     </form>
   </section>
 
@@ -133,7 +133,35 @@ async function enterApp() {
   );
 }
 
+async function acceptInviteToken(token) {
+  const data = await api('/api/auth/accept-invite', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  });
+  currentEmail = data.email || '';
+  if (data.needsTotpSetup || data.next === 'totp_setup') await startTotpSetup();
+  else {
+    $('totp-email').textContent = data.email;
+    showStep('step-totp');
+    showMsg(data.message || 'Enter your authenticator code.', 'ok');
+  }
+  // Drop invite from URL so refresh does not reuse a spent token
+  history.replaceState({}, '', '/login.html');
+}
+
 async function bootstrap() {
+  const params = new URLSearchParams(location.search);
+  const invite = params.get('invite');
+  if (invite) {
+    try {
+      await acceptInviteToken(invite);
+      return;
+    } catch (err) {
+      showStep('step-email');
+      showMsg(err.message, 'error');
+    }
+  }
+
   try {
     const me = await api('/api/auth/me');
     if (me.authenticated && me.totpOk) {
@@ -151,11 +179,6 @@ async function bootstrap() {
   } catch {
     /* stay on email step */
   }
-
-  const params = new URLSearchParams(location.search);
-  if (params.get('step') === 'totp' && !document.querySelector('#step-totp.active') && !document.querySelector('#step-totp-setup.active')) {
-    /* me() already handled when partial cookie exists */
-  }
 }
 
 $('form-email').addEventListener('submit', async (e) => {
@@ -165,8 +188,23 @@ $('form-email').addEventListener('submit', async (e) => {
   btn.disabled = true;
   $('dev').style.display = 'none';
   try {
-    const data = await api('/api/auth/request-otp', { method: 'POST', body: JSON.stringify({ email }) });
-    currentEmail = data.email || email;
+    const begin = await api('/api/auth/begin', { method: 'POST', body: JSON.stringify({ email }) });
+    currentEmail = begin.email || email;
+
+    if (begin.method === 'totp') {
+      $('totp-email').textContent = currentEmail;
+      showStep('step-totp');
+      showMsg(begin.message || 'Enter your authenticator code.', 'ok');
+      return;
+    }
+
+    if (begin.method === 'invite_required') {
+      showMsg(begin.message, 'error');
+      return;
+    }
+
+    // Admin (or email_otp): request Resend code
+    const data = await api('/api/auth/request-otp', { method: 'POST', body: JSON.stringify({ email: currentEmail }) });
     $('otp-email').textContent = currentEmail;
     if (data.devCode) {
       $('dev').style.display = 'block';
