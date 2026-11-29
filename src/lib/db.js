@@ -114,3 +114,13 @@ export async function confirmUserTotp(db, email) {
     .bind(nowIso(), normalizeEmail(email))
     .run();
 }
+
+/** Clear TOTP so the user must scan a new QR (pending or previously confirmed). */
+export async function clearUserTotp(db, email) {
+  await db
+    .prepare(
+      `UPDATE users SET totp_secret_enc = NULL, totp_confirmed = 0, updated_at = ? WHERE email = ?`,
+    )
+    .bind(nowIso(), normalizeEmail(email))
+    .run();
+}

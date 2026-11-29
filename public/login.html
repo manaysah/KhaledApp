@@ -59,7 +59,7 @@ input:focus{outline:2px solid #547c6844;border-color:#547c68}
 
   <section id="step-totp-setup" class="step">
     <h1>Set up authenticator</h1>
-    <p class="lead">Scan this with Google Authenticator, 1Password, or Authy. Photos stay locked until TFA is confirmed.</p>
+    <p class="lead">Scan this QR once with Google Authenticator, 1Password, or Authy. Refreshing keeps the same secret — use “Generate new QR” only if you need to start over.</p>
     <div id="qr"></div>
     <p class="hint">Or enter this secret manually:</p>
     <div class="secret-box" id="totp-secret"></div>
@@ -67,6 +67,7 @@ input:focus{outline:2px solid #547c6844;border-color:#547c68}
       <label for="totp-setup-code">Authenticator code</label>
       <input id="totp-setup-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" required placeholder="123456">
       <button class="btn" type="submit">Confirm and enter</button>
+      <button class="btn secondary" type="button" id="totp-setup-reset">Generate new QR</button>
     </form>
   </section>
 
@@ -77,6 +78,7 @@ input:focus{outline:2px solid #547c6844;border-color:#547c68}
       <label for="totp-code">Authenticator code</label>
       <input id="totp-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" required placeholder="123456">
       <button class="btn" type="submit">Unlock memories</button>
+      <button class="btn secondary" type="button" id="totp-verify-reset">Generate new QR</button>
     </form>
   </section>
 </main>
@@ -200,18 +202,52 @@ $('form-otp').addEventListener('submit', async (e) => {
   }
 });
 
-async function startTotpSetup() {
+async function renderTotpSetup(data) {
   showStep('step-totp-setup');
-  const data = await api('/api/auth/totp/setup', { method: 'POST', body: '{}' });
   $('totp-secret').textContent = data.secret;
+  $('totp-setup-code').value = '';
   const canvas = document.createElement('canvas');
   $('qr').replaceChildren(canvas);
   await QRCode.toCanvas(canvas, data.otpauthUrl, { width: 180, margin: 1, color: { dark: '#26302d', light: '#ffffff' } });
+  showMsg(
+    data.reset
+      ? 'New QR ready — delete any old Our Little Tide entries in your authenticator, then scan this one.'
+      : data.reused
+        ? 'Same authenticator secret as before (safe to refresh). Scan if you have not already.'
+        : 'Scan this QR, then enter the 6-digit code from your app.',
+    'ok',
+  );
 }
+
+async function startTotpSetup() {
+  const data = await api('/api/auth/totp/setup', { method: 'POST', body: '{}' });
+  await renderTotpSetup(data);
+}
+
+async function resetTotpEnrollment() {
+  const data = await api('/api/auth/totp/reset', { method: 'POST', body: '{}' });
+  await renderTotpSetup(data);
+}
+
+$('totp-setup-reset').addEventListener('click', async () => {
+  try {
+    await resetTotpEnrollment();
+  } catch (err) {
+    showMsg(err.message, 'error');
+  }
+});
+
+$('totp-verify-reset').addEventListener('click', async () => {
+  try {
+    await resetTotpEnrollment();
+  } catch (err) {
+    showMsg(err.message, 'error');
+  }
+});
 
 $('form-totp-setup').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const btn = e.target.querySelector('button');
+  const btn = e.target.querySelector('button[type=submit]');
   btn.disabled = true;
   try {
     await api('/api/auth/totp/confirm', {
@@ -228,16 +264,20 @@ $('form-totp-setup').addEventListener('submit', async (e) => {
 
 $('form-totp').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const btn = e.target.querySelector('button');
+  const btn = e.target.querySelector('button[type=submit]');
   btn.disabled = true;
   try {
-    await api('/api/auth/totp/verify', {
+    const data = await api('/api/auth/totp/verify', {
       method: 'POST',
       body: JSON.stringify({ code: $('totp-code').value.trim() }),
     });
-    await enterApp();
+    if (data.next === 'totp_setup') await startTotpSetup();
+    else await enterApp();
   } catch (err) {
     showMsg(err.message, 'error');
+    if (/new QR|re-enroll|unreadable|not enrolled/i.test(err.message)) {
+      /* keep reset button visible on this step */
+    }
   } finally {
     btn.disabled = false;
   }

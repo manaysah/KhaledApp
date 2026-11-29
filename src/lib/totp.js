@@ -73,8 +73,11 @@ export async function generateTotp(secretBase32, atMs = Date.now(), step = 30) {
   return hotp(base32Decode(secretBase32), counter);
 }
 
-/** Verify with ±1 window. */
-export async function verifyTotp(secretBase32, code, atMs = Date.now(), step = 30, window = 1) {
+/**
+ * Verify with a ±2 step window (~±60s) to tolerate phone/server clock skew.
+ * Default window was ±1 and failed for ~60s drift.
+ */
+export async function verifyTotp(secretBase32, code, atMs = Date.now(), step = 30, window = 2) {
   const cleaned = String(code || '').replace(/\s+/g, '');
   if (!/^\d{6}$/.test(cleaned)) return false;
   const counter = Math.floor(atMs / 1000 / step);
