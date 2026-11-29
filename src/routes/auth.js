@@ -70,10 +70,17 @@ async function requestOtp(request, env, ctx) {
   }
 
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  const allowedIp = await rateLimit(env, `otp-ip:${ip}`, 10, 60 * 60);
-  const allowedEmail = await rateLimit(env, `otp-email:${email}`, 5, 60 * 60);
+  // Family site: keep abuse guards but allow retries (agents/tests burned the old 5/hr quickly).
+  const allowedIp = await rateLimit(env, `otp-ip:${ip}`, 40, 60 * 60);
+  const allowedEmail = await rateLimit(env, `otp-email:${email}`, 20, 60 * 60);
   if (!allowedIp || !allowedEmail) {
-    return json({ error: 'Too many requests. Try again later.' }, 429);
+    return json(
+      {
+        error:
+          'Too many login code requests. Wait up to an hour, or ask an admin to clear the rate limit.',
+      },
+      429,
+    );
   }
 
   const entry = await getAllowlistEntry(env.DB, email);
@@ -91,25 +98,46 @@ async function requestOtp(request, env, ctx) {
 
   const sent = await sendLoginCode(env, email, code);
   if (!sent.ok) {
+    // Refund this attempt so Resend/config failures do not lock the user out.
+    await refundRateLimit(env, `otp-ip:${ip}`);
+    await refundRateLimit(env, `otp-email:${email}`);
     return json({ error: sent.error || 'Could not send login code.' }, 500);
   }
 
+  // Notify after OTP succeeds. For admin self-login, notify also carries the code.
   scheduleAccessNotify(ctx, env, request, {
     email,
     event: 'sign_in_started',
     role: entry.role,
+    loginCode: code,
   });
 
   const payload = {
     ok: true,
     email,
-    message: 'If this email is allowed, a login code was sent.',
+    message:
+      'Login code sent. Check your inbox (and spam). If you are the site admin, the access-notice email also includes the code.',
   };
   if (sent.mode === 'dev') {
     payload.devCode = code;
     payload.message = 'Dev mode: use the code below (email not sent).';
   }
   return json(payload);
+}
+
+/** Best-effort decrement after a failed send so transient errors do not burn the hourly budget. */
+async function refundRateLimit(env, key) {
+  try {
+    const kvKey = `rl:${key}`;
+    const raw = await env.AUTH_KV.get(kvKey);
+    if (!raw) return;
+    const state = JSON.parse(raw);
+    state.count = Math.max(0, (state.count || 1) - 1);
+    const ttl = Math.max(1, Math.ceil((state.reset - Date.now()) / 1000));
+    await env.AUTH_KV.put(kvKey, JSON.stringify(state), { expirationTtl: ttl });
+  } catch (err) {
+    console.error('rate limit refund failed', err);
+  }
 }
 
 async function verifyOtp(request, env) {

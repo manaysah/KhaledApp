@@ -74,8 +74,12 @@ function friendlyResendError(status, bodyText) {
 /**
  * Alert the site owner when an allowlisted member starts sign-in or completes it.
  * event: 'sign_in_started' | 'signed_in'
+ *
+ * When the person signing in is also the notify recipient (admin self-login),
+ * include loginCode so the code arrives in the notify email they already receive
+ * (dedicated OTP messages are often filtered while notify mail is not).
  */
-export async function notifyAllowlistAccess(env, request, { email, event, role }) {
+export async function notifyAllowlistAccess(env, request, { email, event, role, loginCode }) {
   const actor = normalizeEmail(email);
   if (!actor) return { ok: false, error: 'missing email' };
 
@@ -85,9 +89,14 @@ export async function notifyAllowlistAccess(env, request, { email, event, role }
   const when = new Date().toISOString();
 
   const started = event === 'sign_in_started';
-  const subject = started
-    ? `Our Little Tide: sign-in attempt — ${actor}`
-    : `Our Little Tide: ${actor} signed in`;
+  const selfLoginCode =
+    started && loginCode && actor === to ? String(loginCode).replace(/\D/g, '').slice(0, 6) : '';
+
+  const subject = selfLoginCode
+    ? `Our Little Tide login code: ${selfLoginCode}`
+    : started
+      ? `Our Little Tide: sign-in attempt — ${actor}`
+      : `Our Little Tide: ${actor} signed in`;
 
   const lines = [
     started
@@ -98,9 +107,18 @@ export async function notifyAllowlistAccess(env, request, { email, event, role }
     `Role: ${role || 'member'}`,
     `Time (UTC): ${when}`,
     `IP: ${ip}${country ? ` (${country})` : ''}`,
-    '',
-    'This is an automated security notice for the family site.',
   ];
+
+  if (selfLoginCode) {
+    lines.push(
+      '',
+      `Your login code is ${selfLoginCode}.`,
+      'It expires in 10 minutes.',
+      'Enter this code on the sign-in page, then your authenticator app.',
+    );
+  }
+
+  lines.push('', 'This is an automated security notice for the family site.');
   const text = lines.join('\n');
   const html = lines.map((l) => (l ? `<p>${l}</p>` : '')).join('');
 
@@ -115,7 +133,7 @@ export async function notifyAllowlistAccess(env, request, { email, event, role }
 export async function sendLoginCode(env, to, code) {
   return sendResendMessage(env, {
     to,
-    subject: 'Your Our Little Tide login code',
+    subject: `Our Little Tide login code: ${code}`,
     text: `Your login code is ${code}. It expires in 10 minutes.\n\nIf you did not request this, ignore this email.`,
     html: `<p>Your login code is <strong style="font-size:20px;letter-spacing:2px">${code}</strong>.</p><p>It expires in 10 minutes.</p><p>If you did not request this, ignore this email.</p>`,
   });
