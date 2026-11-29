@@ -4,6 +4,7 @@ import {
   getUser,
   upsertUserPendingTotp,
   confirmUserTotp,
+  clearUserTotp,
 } from '../lib/db.js';
 import {
   createPartialSession,
@@ -42,6 +43,10 @@ export async function handleAuth(request, env, pathname, ctx) {
   if (pathname === '/api/auth/totp/setup') {
     if (request.method !== 'POST') return methodNotAllowed('POST');
     return totpSetup(request, env);
+  }
+  if (pathname === '/api/auth/totp/reset') {
+    if (request.method !== 'POST') return methodNotAllowed('POST');
+    return totpReset(request, env);
   }
   if (pathname === '/api/auth/totp/confirm') {
     if (request.method !== 'POST') return methodNotAllowed('POST');
@@ -206,17 +211,49 @@ async function totpSetup(request, env) {
   const partial = await readPartialSession(env, request);
   if (!partial) return json({ error: 'Email verification required first.' }, 401);
 
+  const body = await readJson(request);
+  const forceReset = body?.reset === true || body?.reset === 'true';
+
   const existing = await getUser(env.DB, partial.email);
-  if (existing?.totp_confirmed && existing.totp_secret_enc) {
-    return json({ error: 'Authenticator already enrolled. Enter your code to continue.' }, 400);
+  if (existing?.totp_confirmed && existing.totp_secret_enc && !forceReset) {
+    return json(
+      {
+        error:
+          'Authenticator already enrolled. Enter your code to continue, or use “Generate new QR” to re-enroll.',
+        next: 'totp_verify',
+      },
+      400,
+    );
   }
 
-  const secret = generateTotpSecret();
   const encKey = env.TOTP_ENCRYPTION_KEY || env.SESSION_SECRET;
   if (!encKey) {
     return json({ error: 'Server missing TOTP_ENCRYPTION_KEY (or SESSION_SECRET).' }, 500);
   }
 
+  // Reuse pending secret across page reloads so scanning the QR once still works.
+  // Only mint a new secret when none exists or the client asks to reset.
+  if (!forceReset && existing?.totp_secret_enc && !existing.totp_confirmed) {
+    try {
+      const secret = await decryptText(encKey, existing.totp_secret_enc);
+      return json({
+        ok: true,
+        email: partial.email,
+        secret,
+        reused: true,
+        otpauthUrl: otpauthUri({ secret, email: partial.email }),
+      });
+    } catch (err) {
+      console.error('pending TOTP decrypt failed; issuing new secret', err);
+      await clearUserTotp(env.DB, partial.email);
+    }
+  }
+
+  if (forceReset) {
+    await clearUserTotp(env.DB, partial.email);
+  }
+
+  const secret = generateTotpSecret();
   const secretEnc = await encryptText(encKey, secret);
   await upsertUserPendingTotp(env.DB, partial.email, secretEnc);
 
@@ -224,6 +261,35 @@ async function totpSetup(request, env) {
     ok: true,
     email: partial.email,
     secret,
+    reused: false,
+    otpauthUrl: otpauthUri({ secret, email: partial.email }),
+  });
+}
+
+/** After email OTP: wipe old TOTP and return a fresh QR (re-enroll). */
+async function totpReset(request, env) {
+  const full = await readFullSession(env, request);
+  if (full) return json({ error: 'Already signed in.' }, 400);
+
+  const partial = await readPartialSession(env, request);
+  if (!partial) return json({ error: 'Email verification required first.' }, 401);
+
+  const encKey = env.TOTP_ENCRYPTION_KEY || env.SESSION_SECRET;
+  if (!encKey) {
+    return json({ error: 'Server missing TOTP_ENCRYPTION_KEY (or SESSION_SECRET).' }, 500);
+  }
+
+  await clearUserTotp(env.DB, partial.email);
+  const secret = generateTotpSecret();
+  const secretEnc = await encryptText(encKey, secret);
+  await upsertUserPendingTotp(env.DB, partial.email, secretEnc);
+
+  return json({
+    ok: true,
+    email: partial.email,
+    secret,
+    reused: false,
+    reset: true,
     otpauthUrl: otpauthUri({ secret, email: partial.email }),
   });
 }
@@ -240,13 +306,34 @@ async function totpConfirm(request, env, ctx) {
 
   const user = await getUser(env.DB, partial.email);
   if (!user?.totp_secret_enc) {
-    return json({ error: 'Start authenticator setup first.' }, 400);
+    return json({ error: 'Start authenticator setup first.', next: 'totp_setup' }, 400);
   }
 
   const encKey = env.TOTP_ENCRYPTION_KEY || env.SESSION_SECRET;
-  const secret = await decryptText(encKey, user.totp_secret_enc);
+  let secret;
+  try {
+    secret = await decryptText(encKey, user.totp_secret_enc);
+  } catch (err) {
+    console.error('TOTP decrypt failed on confirm', err);
+    await clearUserTotp(env.DB, partial.email);
+    return json(
+      {
+        error: 'Saved authenticator secret was unreadable. Generate a new QR and scan it again.',
+        next: 'totp_setup',
+      },
+      400,
+    );
+  }
   const ok = await verifyTotp(secret, code);
-  if (!ok) return json({ error: 'Incorrect authenticator code.' }, 401);
+  if (!ok) {
+    return json(
+      {
+        error:
+          'Incorrect authenticator code. Use the newest QR on this page (not an older entry), or tap “Generate new QR”.',
+      },
+      401,
+    );
+  }
 
   await confirmUserTotp(env.DB, partial.email);
   const entry = await getAllowlistEntry(env.DB, partial.email);
@@ -298,9 +385,31 @@ async function totpVerify(request, env, ctx) {
   }
 
   const encKey = env.TOTP_ENCRYPTION_KEY || env.SESSION_SECRET;
-  const secret = await decryptText(encKey, user.totp_secret_enc);
+  let secret;
+  try {
+    secret = await decryptText(encKey, user.totp_secret_enc);
+  } catch (err) {
+    console.error('TOTP decrypt failed on verify', err);
+    await clearUserTotp(env.DB, partial.email);
+    return json(
+      {
+        error: 'Saved authenticator secret was unreadable. Generate a new QR and scan it again.',
+        next: 'totp_setup',
+      },
+      400,
+    );
+  }
   const ok = await verifyTotp(secret, code);
-  if (!ok) return json({ error: 'Incorrect authenticator code.' }, 401);
+  if (!ok) {
+    return json(
+      {
+        error:
+          'Incorrect authenticator code. Check the phone clock, or use “Generate new QR” to re-enroll.',
+        canReset: true,
+      },
+      401,
+    );
+  }
 
   await destroyPartialSession(env, request);
   const sid = await createFullSession(env, partial.email, entry.role);
