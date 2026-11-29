@@ -24,8 +24,10 @@ input:focus{outline:2px solid #547c6844;border-color:#547c68}
 .msg.ok{display:block;background:var(--accent2);color:#355344}
 .step{display:none}.step.active{display:block}
 .secret-box{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;word-break:break-all;background:#f3f6f2;border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 14px}
-#qr{display:grid;place-items:center;margin:0 0 14px;min-height:180px}
-.hint{font-family:ui-sans-serif,system-ui,sans-serif;font-size:12px;color:var(--muted);line-height:1.45;margin:-6px 0 14px}
+#qr{display:grid;place-items:center;margin:0 0 14px;min-height:196px;padding:12px;background:#fff;border:1px solid var(--line);border-radius:16px}
+#qr img,#qr canvas{display:block;width:180px;height:180px;max-width:100%}
+.hint{font-family:ui-sans-serif,system-ui,sans-serif;font-size:12px;color:var(--muted);line-height:1.45;margin:0 0 8px}
+.secret-label{font-family:ui-sans-serif,system-ui,sans-serif;font-size:12px;font-weight:650;color:#516058;margin:0 0 7px}
 .dev{font-family:ui-sans-serif,system-ui,sans-serif;font-size:12px;background:#fff8e8;border:1px dashed #d6c089;border-radius:12px;padding:10px 12px;margin:0 0 14px;display:none}
 </style>
 </head>
@@ -38,7 +40,7 @@ input:focus{outline:2px solid #547c6844;border-color:#547c68}
 
   <section id="step-email" class="step active">
     <h1>Private sign-in</h1>
-    <p class="lead">Only family emails on the allowlist can continue. You’ll confirm with an authenticator app next.</p>
+    <p class="lead">Only family emails on the allowlist can continue. First we email a login code; then you enroll (or unlock with) an authenticator app.</p>
     <form id="form-email">
       <label for="email">Email</label>
       <input id="email" name="email" type="email" autocomplete="username" required placeholder="you@example.com">
@@ -59,9 +61,10 @@ input:focus{outline:2px solid #547c6844;border-color:#547c68}
 
   <section id="step-totp-setup" class="step">
     <h1>Set up authenticator</h1>
-    <p class="lead">Scan this QR once with Google Authenticator, 1Password, or Authy. Refreshing keeps the same secret — use “Generate new QR” only if you need to start over.</p>
-    <div id="qr"></div>
-    <p class="hint">Or enter this secret manually:</p>
+    <p class="lead">Email login only proved your inbox. Photos stay locked until you enroll an authenticator app <strong>once</strong>. Later sign-ins skip this QR and only ask for the 6-digit app code.</p>
+    <p class="hint">Scan with Google Authenticator, 1Password, or Authy. Refreshing keeps the same secret — use “Generate new QR” only to start over.</p>
+    <div id="qr" role="img" aria-label="Authenticator QR code"></div>
+    <p class="secret-label">Manual setup key (use if the QR is blank)</p>
     <div class="secret-box" id="totp-secret"></div>
     <form id="form-totp-setup">
       <label for="totp-setup-code">Authenticator code</label>
@@ -82,7 +85,7 @@ input:focus{outline:2px solid #547c6844;border-color:#547c68}
     </form>
   </section>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+<script src="/assets/qrcode.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 let currentEmail = '';
@@ -93,10 +96,10 @@ function showMsg(text, type) {
   el.className = 'msg' + (text ? ' ' + type : '');
 }
 
-function showStep(id) {
+function showStep(id, { clearMsg = true } = {}) {
   document.querySelectorAll('.step').forEach((s) => s.classList.remove('active'));
   $(id).classList.add('active');
-  showMsg('');
+  if (clearMsg) showMsg('');
 }
 
 async function api(path, opts = {}) {
@@ -202,20 +205,52 @@ $('form-otp').addEventListener('submit', async (e) => {
   }
 });
 
+function paintTotpQr(otpauthUrl) {
+  const host = $('qr');
+  host.replaceChildren();
+  if (typeof QRCode !== 'function') {
+    host.innerHTML =
+      '<p class="hint" style="margin:0;text-align:center">QR library failed to load. Use the manual setup key below.</p>';
+    return false;
+  }
+  try {
+    // qrcodejs draws into the element (img/table); give it a clean child box
+    const box = document.createElement('div');
+    host.appendChild(box);
+    // eslint-disable-next-line no-new
+    new QRCode(box, {
+      text: otpauthUrl,
+      width: 180,
+      height: 180,
+      colorDark: '#26302d',
+      colorLight: '#ffffff',
+      correctLevel: QRCode.CorrectLevel.M,
+    });
+    return true;
+  } catch (err) {
+    console.error('QR render failed', err);
+    host.innerHTML =
+      '<p class="hint" style="margin:0;text-align:center">Could not draw QR. Use the manual setup key below in your authenticator app.</p>';
+    return false;
+  }
+}
+
 async function renderTotpSetup(data) {
-  showStep('step-totp-setup');
-  $('totp-secret').textContent = data.secret;
+  showStep('step-totp-setup', { clearMsg: false });
+  const secret = data.secret || '';
+  $('totp-secret').textContent = secret;
   $('totp-setup-code').value = '';
-  const canvas = document.createElement('canvas');
-  $('qr').replaceChildren(canvas);
-  await QRCode.toCanvas(canvas, data.otpauthUrl, { width: 180, margin: 1, color: { dark: '#26302d', light: '#ffffff' } });
+  const painted = paintTotpQr(data.otpauthUrl || '');
+  const base = data.reset
+    ? 'New setup ready — delete any old Our Little Tide authenticator entries, then scan (or type the key).'
+    : data.reused
+      ? 'Same authenticator secret as before (safe to refresh). Scan if you have not already.'
+      : 'Email is verified. Enroll authenticator once, then enter the 6-digit app code.';
   showMsg(
-    data.reset
-      ? 'New QR ready — delete any old Our Little Tide entries in your authenticator, then scan this one.'
-      : data.reused
-        ? 'Same authenticator secret as before (safe to refresh). Scan if you have not already.'
-        : 'Scan this QR, then enter the 6-digit code from your app.',
-    'ok',
+    painted
+      ? base
+      : `${base} QR missing — copy the manual setup key into your authenticator.`,
+    painted ? 'ok' : 'error',
   );
 }
 
