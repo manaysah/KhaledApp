@@ -27,6 +27,11 @@ migrations_dir = "migrations"
 binding = "AUTH_KV"
 id = "5bfc60a20edd4bbc869710eb6fbd8a0c"
 
+# Family photos (free R2). Enable R2 once in the Cloudflare dashboard if create fails with code 10042.
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "khaledapp-photos"
+
 [vars]
 AUTH_DEV_MODE = "false"
 # Keep EMAIL_FROM in [vars] so Workers Builds deploys do not wipe the dashboard value.
