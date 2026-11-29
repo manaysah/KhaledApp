@@ -42,12 +42,17 @@ th{color:var(--muted);font-weight:650;font-size:12px;text-transform:uppercase;le
     </div>
   </header>
   <h1>Who can sign in</h1>
-  <p class="lead">Grant or revoke email access. New people still must verify email + set up an authenticator before they can see photos.</p>
+  <p class="lead">Allow a family email, then copy a <strong>one-time invite link</strong> to WhatsApp/SMS. They enroll an authenticator once — no paid domain or outbound email required. Admin still signs in with email OTP.</p>
   <div class="panel">
     <form id="add-form">
       <input id="email" type="email" required placeholder="family@example.com" aria-label="Email to allow">
-      <button class="btn" type="submit">Allow email</button>
+      <button class="btn" type="submit">Allow + create invite</button>
     </form>
+    <div id="invite-box" class="msg ok" style="display:none" role="status">
+      <div style="font-weight:650;margin-bottom:6px">Invite link (copy &amp; share)</div>
+      <input id="invite-url" readonly style="width:100%;margin:0 0 8px;font:12px ui-monospace,Menlo,monospace">
+      <button class="btn ghost" type="button" id="copy-invite">Copy link</button>
+    </div>
     <div id="msg" class="msg" role="status"></div>
     <table>
       <thead><tr><th>Email</th><th>Role</th><th>Added</th><th></th></tr></thead>
@@ -96,11 +101,15 @@ async function load() {
   }
   tbody.innerHTML = entries.map((e) => {
     const canRemove = e.role !== 'admin';
+    const canInvite = e.role !== 'admin';
     return `<tr>
       <td>${escapeHtml(e.email)}</td>
       <td><span class="role ${e.role}">${escapeHtml(e.role)}</span></td>
       <td>${escapeHtml(fmtDate(e.created_at))}</td>
-      <td>${canRemove ? `<button class="btn danger" data-email="${escapeAttr(e.email)}" type="button">Revoke</button>` : '—'}</td>
+      <td style="white-space:nowrap">
+        ${canInvite ? `<button class="btn ghost" data-invite="${escapeAttr(e.email)}" type="button">Invite link</button> ` : ''}
+        ${canRemove ? `<button class="btn danger" data-email="${escapeAttr(e.email)}" type="button">Revoke</button>` : '—'}
+      </td>
     </tr>`;
   }).join('');
   tbody.querySelectorAll('button[data-email]').forEach((btn) => {
@@ -115,6 +124,27 @@ async function load() {
       }
     });
   });
+  tbody.querySelectorAll('button[data-invite]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const data = await api('/api/admin/invite', {
+          method: 'POST',
+          body: JSON.stringify({ email: btn.dataset.invite }),
+        });
+        showInvite(data.inviteUrl);
+        showMsg('New one-time invite for ' + data.email + ' (expires ' + (data.expiresAt || '') + ')', 'ok');
+      } catch (err) {
+        showMsg(err.message, 'error');
+      }
+    });
+  });
+}
+
+function showInvite(url) {
+  const box = document.getElementById('invite-box');
+  const input = document.getElementById('invite-url');
+  input.value = url || '';
+  box.style.display = url ? 'block' : 'none';
 }
 
 function escapeHtml(s) {
@@ -124,13 +154,26 @@ function escapeAttr(s) {
   return escapeHtml(s).replace(/`/g, '&#96;');
 }
 
+document.getElementById('copy-invite').addEventListener('click', async () => {
+  const input = document.getElementById('invite-url');
+  try {
+    await navigator.clipboard.writeText(input.value);
+    showMsg('Invite link copied.', 'ok');
+  } catch {
+    input.select();
+    showMsg('Select the link and copy it manually.', 'ok');
+  }
+});
+
 document.getElementById('add-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = document.getElementById('email').value.trim();
   try {
-    await api('/api/admin/allowlist', { method: 'POST', body: JSON.stringify({ email }) });
+    const data = await api('/api/admin/allowlist', { method: 'POST', body: JSON.stringify({ email }) });
     document.getElementById('email').value = '';
-    showMsg('Allowed ' + email, 'ok');
+    if (data.inviteUrl) showInvite(data.inviteUrl);
+    else showInvite('');
+    showMsg(data.message || ('Allowed ' + email), 'ok');
     await load();
   } catch (err) {
     showMsg(err.message, 'error');
