@@ -30,32 +30,50 @@ footer{margin-top:50px;border-top:1px solid var(--line);padding-top:20px;display
   <nav class="nav" aria-label="Main navigation"><a class="active" href="#home">Home</a><a href="#albums">Albums</a><a href="#khaled">Khaled's Story</a><a href="#years">By year</a></nav>
   <div class="header-actions">
     <span class="private-pill">🔒 Private family space</span>
-    <a class="admin-link" id="admin-link" href="/admin.html" hidden>Allowlist</a>
+    <a class="admin-link" id="admin-link" href="/admin.html" hidden>Admin</a>
     <button class="btn secondary session-btn" id="logout-btn" type="button" hidden>Sign out</button>
   </div>
 </header>
 <main id="home">
 <section class="hero">
-  <div><div class="eyebrow">A little home for our memories</div><h1>Every moment,<br><em>worth keeping.</em></h1><p>Our family’s moments, milestones, adventures, and everyday memories — gathered in one place, just for us.</p><div class="hero-actions"><a class="btn primary" href="#albums">Explore memories ↗</a><button class="btn secondary" onclick="showToast('Immich connection will be added in the next build.')">Connect Immich</button></div></div>
+  <div><div class="eyebrow">A little home for our memories</div><h1>Every moment,<br><em>worth keeping.</em></h1><p>Our family’s moments, milestones, adventures, and everyday memories — gathered in one place, just for us.</p><div class="hero-actions"><a class="btn primary" href="#albums">Explore memories ↗</a><a class="btn secondary" href="#gallery">Family gallery ↗</a></div></div>
   <div class="hero-art" aria-label="Our first story — family on the beach at sunset"><img src="assets/family-beach.jpg" alt="Manaysah, Rama, and Khaled walking hand in hand along the beach at sunset" width="1400" height="1120" decoding="async"><div class="hero-note">Our first story<small>Manaysah · Rama · Khaled</small></div></div>
 </section>
-<section id="albums"><div class="section-head"><div><div class="eyebrow">Collected moments</div><h2>Explore our memories</h2></div><a class="view" href="#albums" onclick="showToast('Album browsing will connect to Immich.')">All albums ↗</a></div>
+<section id="gallery"><div class="section-head"><div><div class="eyebrow">Collected moments</div><h2>Family gallery</h2></div><a class="view" id="gallery-admin" href="/admin.html" hidden>Upload photos ↗</a></div>
+<div class="cards" id="gallery-grid"><div class="card-content" style="grid-column:1/-1;color:var(--muted);padding:8px 0">Loading photos…</div></div></section>
+<section id="albums"><div class="section-head"><div><div class="eyebrow">Story corners</div><h2>Explore our memories</h2></div></div>
 <div class="cards">
-  <article class="album-card" onclick="showToast('Our first story — the beach walk that started Our Little Tide.')"><div class="cover photo"><img src="assets/family-beach.jpg" alt="" decoding="async"></div><div class="card-content"><h3>Our first story</h3><p>Hand in hand at sunset</p></div></article>
-  <article class="album-card" onclick="showToast('Khaled’s Story will be connected to Immich albums.')"><div class="cover baby"><span class="cover-icon">👶</span></div><div class="card-content"><h3>Khaled's Story</h3><p>Growing up, one moment at a time</p></div></article>
-  <article class="album-card" onclick="showToast('Family albums will be connected to Immich.')"><div class="cover family"><span class="cover-icon">🏡</span></div><div class="card-content"><h3>Family</h3><p>All of us, together</p></div></article>
-  <article class="album-card" onclick="showToast('Trips and adventures will be connected to Immich.')"><div class="cover trip"><span class="cover-icon">✈️</span></div><div class="card-content"><h3>Trips & Adventures</h3><p>Places we've been</p></div></article>
-  <article class="album-card" onclick="showToast('Celebrations will be connected to Immich.')"><div class="cover events"><span class="cover-icon">🎂</span></div><div class="card-content"><h3>Celebrations</h3><p>Birthdays and special days</p></div></article>
+  <article class="album-card" onclick="document.getElementById('gallery').scrollIntoView({behavior:'smooth'})"><div class="cover photo"><img src="assets/family-beach.jpg" alt="" decoding="async"></div><div class="card-content"><h3>Our first story</h3><p>Hand in hand at sunset</p></div></article>
+  <article class="album-card" onclick="document.getElementById('gallery').scrollIntoView({behavior:'smooth'})"><div class="cover baby"><span class="cover-icon">👶</span></div><div class="card-content"><h3>Khaled's Story</h3><p>Growing up, one moment at a time</p></div></article>
+  <article class="album-card" onclick="document.getElementById('gallery').scrollIntoView({behavior:'smooth'})"><div class="cover family"><span class="cover-icon">🏡</span></div><div class="card-content"><h3>Family</h3><p>All of us, together</p></div></article>
+  <article class="album-card" onclick="document.getElementById('gallery').scrollIntoView({behavior:'smooth'})"><div class="cover trip"><span class="cover-icon">✈️</span></div><div class="card-content"><h3>Trips & Adventures</h3><p>Places we've been</p></div></article>
 </div></section>
-<section id="khaled"><div class="section-head"><div><div class="eyebrow">A growing story</div><h2>Khaled's Story</h2></div><a class="view" href="#khaled" onclick="showToast('Khaled’s timeline will be connected to Immich.')">Open story ↗</a></div>
+<section id="khaled"><div class="section-head"><div><div class="eyebrow">A growing story</div><h2>Khaled's Story</h2></div><a class="view" href="#gallery">See photos ↗</a></div>
 <div class="quick-grid"><div class="quick"><div class="icon">🌱</div><div><strong>Little beginnings</strong><span>First days & tiny milestones</span></div></div><div class="quick"><div class="icon">🧸</div><div><strong>Growing & discovering</strong><span>Play, laughter, new things</span></div></div><div class="quick"><div class="icon">✨</div><div><strong>Favorite moments</strong><span>Memories we want close</span></div></div></div></section>
-<section id="years" class="timeline"><div><div class="eyebrow">A look back</div><h2>Memories, year by year</h2><p>Jump into a year and revisit the moments that made it special.</p></div><div class="year-buttons"><button onclick="showToast('Year view will load from Immich once connected.')">2026</button><button onclick="showToast('Year view will load from Immich once connected.')">2025</button><button onclick="showToast('Older years will appear as your library is connected.')">Older</button></div></section>
+<section id="years" class="timeline"><div><div class="eyebrow">A look back</div><h2>Memories, year by year</h2><p>Jump into a year and revisit the moments that made it special — more filters coming as the gallery grows.</p></div><div class="year-buttons"><button type="button" onclick="document.getElementById('gallery').scrollIntoView({behavior:'smooth'})">Open gallery</button></div></section>
 </main>
-<footer><span>Our Little Tide · A lifetime of little moments.</span><span>Private by design · Immich-powered (connection pending)</span></footer>
+<footer><span>Our Little Tide · A lifetime of little moments.</span><span>Private by design · Photos on Cloudflare R2</span></footer>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 let toastTimer;function showToast(message){const el=document.getElementById('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),3000)}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function loadGallery(){
+  const grid=document.getElementById('gallery-grid');
+  try{
+    const res=await fetch('/api/photos',{credentials:'same-origin',cache:'no-store'});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok){grid.innerHTML='<div class="card-content" style="grid-column:1/-1;color:var(--muted);padding:8px 0">'+escapeHtml(data.error||'Could not load photos.')+'</div>';return}
+    const photos=data.photos||[];
+    if(!photos.length){
+      grid.innerHTML='<div class="card-content" style="grid-column:1/-1;color:var(--muted);padding:8px 0">No photos yet. Admin can upload from Allowlist → Family photos.</div>';
+      return;
+    }
+    grid.innerHTML=photos.map(p=>`<article class="album-card" onclick="window.open('${escapeHtml(p.url)}','_blank')"><div class="cover photo"><img src="${escapeHtml(p.url)}" alt="${escapeHtml(p.title||p.filename||'')}" loading="lazy" decoding="async"></div><div class="card-content"><h3>${escapeHtml(p.title||p.filename||'Photo')}</h3><p>${escapeHtml(p.uploadedBy||'')}</p></div></article>`).join('');
+  }catch{
+    grid.innerHTML='<div class="card-content" style="grid-column:1/-1;color:var(--muted);padding:8px 0">Could not load photos.</div>';
+  }
+}
 async function initSession(){
   try{
     const res=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
@@ -65,9 +83,14 @@ async function initSession(){
     const logout=document.getElementById('logout-btn');
     logout.hidden=false;
     logout.addEventListener('click',async()=>{await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'});location.replace('/login.html')});
-    if(me.isAdmin){document.getElementById('admin-link').hidden=false}
+    if(me.isAdmin){
+      document.getElementById('admin-link').hidden=false;
+      const ga=document.getElementById('gallery-admin');
+      if(ga) ga.hidden=false;
+    }
     const pill=document.querySelector('.private-pill');
     if(pill) pill.textContent='🔒 '+me.email;
+    await loadGallery();
   }catch{location.replace('/login.html')}
 }
 initSession();

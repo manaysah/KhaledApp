@@ -1,6 +1,6 @@
 # Our Little Tide (KhaledApp)
 
-Private family memory space on **Cloudflare Workers** (`khaledapp`) with static assets in `public/`, email allowlist, and TOTP (authenticator) second factor.
+Private family memory space on **Cloudflare Workers** (`khaledapp`) with static assets in `public/`, email allowlist, TOTP (authenticator) second factor, and **Cloudflare R2** photo storage (no Immich / paid domain required).
 
 ## Layout (Workers Builds)
 
@@ -8,7 +8,7 @@ Private family memory space on **Cloudflare Workers** (`khaledapp`) with static 
 public/          # static HTML/CSS/assets (assets.directory)
 src/worker.js    # auth gate + /api/*
 migrations/      # D1 schema
-wrangler.toml    # name=khaledapp, [assets], empty [previews], D1, KV
+wrangler.toml    # name=khaledapp, [assets], empty [previews], D1, KV, R2
 ```
 
 Workers Builds PR checks run `wrangler preview` and require both `[assets]` and an empty `[previews]` block.
@@ -20,8 +20,27 @@ Workers Builds PR checks run `wrangler preview` and require both `[assets]` and 
 3. **Family (free, no paid domain):** Admin creates a **one-time invite link** on `/admin.html` (WhatsApp/SMS). Recipient opens the link → enrolls TOTP. Later visits: enter email → authenticator code only (no outbound email).
 4. **Admin:** email OTP via [Resend](https://resend.com) (`onboarding@resend.dev` works to the Resend account inbox without a custom domain).
 5. Full session cookie (`olt_sid`) is issued only after TOTP succeeds. The Worker gates `/` and `/admin.html` until then.
-6. **Admin UI** — allow/revoke emails; **Allow + create invite** / **Invite link** returns a shareable URL (`/login.html?invite=…`, 7-day TTL, single-use).
+6. **Admin UI** — allow/revoke emails; **Allow + create invite** / **Invite link** returns a shareable URL (`/login.html?invite=…`, 7-day TTL, single-use). Upload/delete family photos (R2).
 7. **Access alerts** — optional email to `ACCESS_NOTIFY_EMAIL` when allowlisted sign-in starts/completes (admin inbox).
+8. **Photos** — admin uploads via `/admin.html` → R2 (`PHOTOS` binding). Signed-in family lists/views via `/api/photos` (session-gated; objects never public).
+
+### Admin steps (upload photos)
+
+1. Sign in as admin → open `/admin.html`.
+2. Under **Family photos**, choose a file (JPEG/PNG/WebP/GIF/HEIC, max 12&nbsp;MB), optional title → **Upload**.
+3. Photos appear in the admin grid (delete anytime) and on the home **Family gallery** for everyone signed in.
+
+### One-time: enable R2 (free)
+
+If `wrangler r2 bucket create` fails with code `10042`, open [Cloudflare Dashboard → R2](https://dash.cloudflare.com/?to=/:account/r2), accept the free R2 plan once, then:
+
+```bash
+npx wrangler r2 bucket create khaledapp-photos
+npm run db:migrate:remote
+npm run deploy
+```
+
+`wrangler.toml` already binds `PHOTOS` → `khaledapp-photos`.
 
 ### Admin steps (invite a family member)
 
@@ -38,6 +57,7 @@ Workers Builds PR checks run `wrangler preview` and require both `[assets]` and 
 | `ASSETS` | Assets (`./public`) | Static site |
 | `DB` | D1 (`khaledapp-auth`) | Allowlist + user TOTP metadata |
 | `AUTH_KV` | KV | OTP codes, sessions, rate limits |
+| `PHOTOS` | R2 (`khaledapp-photos`) | Family photo objects |
 | `SESSION_SECRET` | Secret | Fallback crypto material |
 | `TOTP_ENCRYPTION_KEY` | Secret | Encrypt TOTP secrets at rest |
 | `RESEND_API_KEY` | Secret | Send login codes |

@@ -4,22 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>Allowlist — Our Little Tide</title>
+<title>Admin — Our Little Tide</title>
 <style>
 :root{--ink:#26302d;--muted:#73807a;--paper:#f7f7f2;--card:#fff;--line:#e5e9e2;--accent:#547c68;--accent2:#e9f0e9;--danger:#8b3a3a}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,sans-serif}
-.shell{max-width:720px;margin:auto;padding:0 24px 60px}
+.shell{max-width:860px;margin:auto;padding:0 24px 60px}
 header{height:78px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;text-decoration:none;color:inherit}
 .logo{width:36px;height:36px;border-radius:12px;object-fit:cover;object-position:center 42%;display:block;box-shadow:0 0 0 1px var(--line)}
 h1{font-family:Georgia,serif;font-weight:500;font-size:32px;letter-spacing:-.5px;margin:28px 0 8px}
+h2{font-family:Georgia,serif;font-weight:500;font-size:22px;margin:0 0 8px}
 .lead{color:var(--muted);margin:0 0 22px;line-height:1.55}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
-form{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
-input{flex:1;min-width:220px;border:1px solid var(--line);border-radius:14px;padding:11px 13px;font:650 14px inherit;background:#fbfcf9}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:22px}
+form.row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
+input[type=email],input[type=text]{flex:1;min-width:180px;border:1px solid var(--line);border-radius:14px;padding:11px 13px;font:650 14px inherit;background:#fbfcf9}
+input[type=file]{font:13px inherit;max-width:100%}
 .btn{border:0;border-radius:30px;padding:11px 16px;cursor:pointer;font:650 13px inherit;background:var(--accent);color:#fff}
 .btn.ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
 .btn.danger{background:#fff;border:1px solid #e4c8c8;color:var(--danger)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
 .msg{font-size:13px;margin:12px 0 0;padding:10px 12px;border-radius:12px;display:none}
 .msg.error{display:block;background:#f8ecec;color:var(--danger)}
 .msg.ok{display:block;background:var(--accent2);color:#355344}
@@ -29,22 +32,43 @@ th{color:var(--muted);font-weight:650;font-size:12px;text-transform:uppercase;le
 .role{display:inline-block;padding:4px 10px;border-radius:20px;background:var(--accent2);color:#416452;font-size:12px;font-weight:650}
 .role.admin{background:#e8eef8;color:#34507a}
 .empty{color:var(--muted);padding:18px 0}
+.photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-top:14px}
+.photo-card{background:#fbfcf9;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.photo-card img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#e8eee8}
+.photo-card .meta{padding:8px 10px 10px;font-size:12px;color:var(--muted)}
+.photo-card .meta strong{display:block;color:var(--ink);font-size:13px;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.photo-card .meta .actions{margin-top:8px;display:flex;gap:6px}
+.hint{font-size:12px;color:var(--muted);margin:6px 0 0}
 @media(max-width:560px){th:nth-child(3),td:nth-child(3){display:none}}
 </style>
 </head>
 <body>
 <div class="shell">
   <header>
-    <a class="brand" href="/"><img class="logo" src="assets/logo.png" width="36" height="36" alt="" decoding="async" style="width:36px;height:36px;border-radius:12px;object-fit:cover;object-position:center 42%;display:block"><span>Our Little Tide</span></a>
+    <a class="brand" href="/"><img class="logo" src="assets/logo.png" width="36" height="36" alt="" decoding="async"><span>Our Little Tide</span></a>
     <div style="display:flex;gap:8px;align-items:center">
       <a class="btn ghost" href="/">Back to memories</a>
       <button class="btn ghost" id="logout" type="button">Sign out</button>
     </div>
   </header>
+
+  <h1>Family photos</h1>
+  <p class="lead">Upload photos to Cloudflare R2 (free tier). Signed-in family members see them on the home page. No Immich or paid domain needed.</p>
+  <div class="panel">
+    <form id="photo-form" class="row">
+      <input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.gif,.heic" required aria-label="Photo file">
+      <input id="photo-title" type="text" placeholder="Optional title" maxlength="120" aria-label="Photo title">
+      <button class="btn" id="photo-submit" type="submit">Upload</button>
+    </form>
+    <p class="hint">JPEG / PNG / WebP / GIF / HEIC · max 12&nbsp;MB each</p>
+    <div id="photo-msg" class="msg" role="status"></div>
+    <div id="photo-grid" class="photo-grid"><div class="empty">Loading photos…</div></div>
+  </div>
+
   <h1>Who can sign in</h1>
   <p class="lead">Allow a family email, then copy a <strong>one-time invite link</strong> to WhatsApp/SMS. They enroll an authenticator once — no paid domain or outbound email required. Admin still signs in with email OTP.</p>
   <div class="panel">
-    <form id="add-form">
+    <form id="add-form" class="row">
       <input id="email" type="email" required placeholder="family@example.com" aria-label="Email to allow">
       <button class="btn" type="submit">Allow + create invite</button>
     </form>
@@ -62,15 +86,21 @@ th{color:var(--muted);font-weight:650;font-size:12px;text-transform:uppercase;le
 </div>
 <script>
 const msg = document.getElementById('msg');
-function showMsg(text, type) {
-  msg.textContent = text || '';
-  msg.className = 'msg' + (text ? ' ' + type : '');
+const photoMsg = document.getElementById('photo-msg');
+
+function showMsg(el, text, type) {
+  el.textContent = text || '';
+  el.className = 'msg' + (text ? ' ' + type : '');
 }
 
 async function api(path, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (opts.body && !(opts.body instanceof FormData) && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
   const res = await fetch(path, {
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    headers,
     ...opts,
   });
   const data = await res.json().catch(() => ({}));
@@ -87,7 +117,77 @@ function fmtDate(iso) {
   }
 }
 
-async function load() {
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function escapeAttr(s) {
+  return escapeHtml(s).replace(/`/g, '&#96;');
+}
+
+async function loadPhotos() {
+  const grid = document.getElementById('photo-grid');
+  try {
+    const { photos } = await api('/api/admin/photos');
+    if (!photos.length) {
+      grid.innerHTML = '<div class="empty">No photos yet — upload the first one above.</div>';
+      return;
+    }
+    grid.innerHTML = photos.map((p) => `
+      <article class="photo-card">
+        <img src="${escapeAttr(p.url)}" alt="${escapeAttr(p.title || p.filename)}" loading="lazy">
+        <div class="meta">
+          <strong title="${escapeAttr(p.title || p.filename)}">${escapeHtml(p.title || p.filename)}</strong>
+          <span>${escapeHtml(fmtDate(p.createdAt))}</span>
+          <div class="actions">
+            <button class="btn danger" type="button" data-del="${escapeAttr(p.id)}">Delete</button>
+          </div>
+        </div>
+      </article>`).join('');
+    grid.querySelectorAll('button[data-del]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Delete this photo?')) return;
+        try {
+          await api('/api/admin/photos?id=' + encodeURIComponent(btn.dataset.del), { method: 'DELETE' });
+          showMsg(photoMsg, 'Photo deleted.', 'ok');
+          await loadPhotos();
+        } catch (err) {
+          showMsg(photoMsg, err.message, 'error');
+        }
+      });
+    });
+  } catch (err) {
+    grid.innerHTML = '<div class="empty">' + escapeHtml(err.message) + '</div>';
+  }
+}
+
+document.getElementById('photo-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fileInput = document.getElementById('photo-file');
+  const titleInput = document.getElementById('photo-title');
+  const submit = document.getElementById('photo-submit');
+  if (!fileInput.files?.length) {
+    showMsg(photoMsg, 'Choose a photo first.', 'error');
+    return;
+  }
+  const fd = new FormData();
+  fd.append('file', fileInput.files[0]);
+  if (titleInput.value.trim()) fd.append('title', titleInput.value.trim());
+  submit.disabled = true;
+  showMsg(photoMsg, 'Uploading…', 'ok');
+  try {
+    const data = await api('/api/admin/photos', { method: 'POST', body: fd });
+    fileInput.value = '';
+    titleInput.value = '';
+    showMsg(photoMsg, data.message || 'Uploaded.', 'ok');
+    await loadPhotos();
+  } catch (err) {
+    showMsg(photoMsg, err.message, 'error');
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+async function loadAllowlist() {
   const me = await api('/api/auth/me');
   if (!me.authenticated || !me.isAdmin) {
     location.replace('/');
@@ -117,10 +217,10 @@ async function load() {
       if (!confirm('Revoke sign-in for ' + btn.dataset.email + '?')) return;
       try {
         await api('/api/admin/allowlist?email=' + encodeURIComponent(btn.dataset.email), { method: 'DELETE' });
-        showMsg('Revoked ' + btn.dataset.email, 'ok');
-        await load();
+        showMsg(msg, 'Revoked ' + btn.dataset.email, 'ok');
+        await loadAllowlist();
       } catch (err) {
-        showMsg(err.message, 'error');
+        showMsg(msg, err.message, 'error');
       }
     });
   });
@@ -132,9 +232,9 @@ async function load() {
           body: JSON.stringify({ email: btn.dataset.invite }),
         });
         showInvite(data.inviteUrl);
-        showMsg('New one-time invite for ' + data.email + ' (expires ' + (data.expiresAt || '') + ')', 'ok');
+        showMsg(msg, 'New one-time invite for ' + data.email + ' (expires ' + (data.expiresAt || '') + ')', 'ok');
       } catch (err) {
-        showMsg(err.message, 'error');
+        showMsg(msg, err.message, 'error');
       }
     });
   });
@@ -147,21 +247,14 @@ function showInvite(url) {
   box.style.display = url ? 'block' : 'none';
 }
 
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-function escapeAttr(s) {
-  return escapeHtml(s).replace(/`/g, '&#96;');
-}
-
 document.getElementById('copy-invite').addEventListener('click', async () => {
   const input = document.getElementById('invite-url');
   try {
     await navigator.clipboard.writeText(input.value);
-    showMsg('Invite link copied.', 'ok');
+    showMsg(msg, 'Invite link copied.', 'ok');
   } catch {
     input.select();
-    showMsg('Select the link and copy it manually.', 'ok');
+    showMsg(msg, 'Select the link and copy it manually.', 'ok');
   }
 });
 
@@ -173,10 +266,10 @@ document.getElementById('add-form').addEventListener('submit', async (e) => {
     document.getElementById('email').value = '';
     if (data.inviteUrl) showInvite(data.inviteUrl);
     else showInvite('');
-    showMsg(data.message || ('Allowed ' + email), 'ok');
-    await load();
+    showMsg(msg, data.message || ('Allowed ' + email), 'ok');
+    await loadAllowlist();
   } catch (err) {
-    showMsg(err.message, 'error');
+    showMsg(msg, err.message, 'error');
   }
 });
 
@@ -185,8 +278,8 @@ document.getElementById('logout').addEventListener('click', async () => {
   location.replace('/login.html');
 });
 
-load().catch((err) => {
-  showMsg(err.message, 'error');
+Promise.all([loadAllowlist(), loadPhotos()]).catch((err) => {
+  showMsg(msg, err.message, 'error');
   setTimeout(() => location.replace('/login.html'), 1200);
 });
 </script>

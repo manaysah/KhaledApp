@@ -1,6 +1,7 @@
 import { readFullSession, readPartialSession } from './lib/session.js';
 import { handleAuth } from './routes/auth.js';
 import { handleAdmin } from './routes/admin.js';
+import { handlePhotos } from './routes/photos.js';
 import { json } from './lib/http.js';
 
 /** Canonical login path — never bounce this through a clean-URL redirect. */
@@ -49,6 +50,7 @@ function missingBindings(env) {
   if (!env.DB) missing.push('DB (D1)');
   if (!env.AUTH_KV) missing.push('AUTH_KV (KV)');
   if (!env.ASSETS) missing.push('ASSETS');
+  // PHOTOS (R2) is required for gallery APIs; checked inside handlePhotos
   return missing;
 }
 
@@ -69,6 +71,14 @@ export default {
 
     if (pathname.startsWith('/api/auth/')) {
       return handleAuth(request, env, pathname, ctx);
+    }
+
+    if (pathname === '/api/photos' || pathname.startsWith('/api/photos/')) {
+      return handlePhotos(request, env, pathname);
+    }
+
+    if (pathname === '/api/admin/photos' || pathname.startsWith('/api/admin/photos')) {
+      return handlePhotos(request, env, pathname);
     }
 
     if (pathname === '/api/admin/allowlist' || pathname.startsWith('/api/admin/')) {
