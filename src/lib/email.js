@@ -32,7 +32,10 @@ async function sendResendMessage(env, { to, subject, text, html }) {
   const apiKey = env.RESEND_API_KEY;
   const from = env.EMAIL_FROM;
   if (!apiKey || !from) {
-    return { ok: false, error: 'Email delivery is not configured.' };
+    return {
+      ok: false,
+      error: 'Email delivery is not configured (set RESEND_API_KEY and EMAIL_FROM).',
+    };
   }
 
   const res = await fetch('https://api.resend.com/emails', {
@@ -47,10 +50,25 @@ async function sendResendMessage(env, { to, subject, text, html }) {
   if (!res.ok) {
     const body = await res.text();
     console.error('Resend error', res.status, body);
-    return { ok: false, error: 'Failed to send email.' };
+    return { ok: false, error: friendlyResendError(res.status, body) };
   }
 
   return { ok: true, mode: 'resend' };
+}
+
+/** Map Resend failures to actionable client messages (no secrets). */
+function friendlyResendError(status, bodyText) {
+  const lower = String(bodyText || '').toLowerCase();
+  if (lower.includes('domain is not verified') || lower.includes('not verified')) {
+    return 'Email sender domain is not verified in Resend. Verify the domain or set EMAIL_FROM to a verified address (e.g. Our Little Tide <onboarding@resend.dev> for testing).';
+  }
+  if (status === 401 || status === 403) {
+    return 'Email provider rejected the request. Check RESEND_API_KEY and that EMAIL_FROM uses a verified domain.';
+  }
+  if (status === 429) {
+    return 'Email provider rate limit hit. Try again shortly.';
+  }
+  return 'Failed to send email.';
 }
 
 /**

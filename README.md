@@ -33,9 +33,13 @@ Workers Builds PR checks run `wrangler preview` and require both `[assets]` and 
 | `SESSION_SECRET` | Secret | Fallback crypto material |
 | `TOTP_ENCRYPTION_KEY` | Secret | Encrypt TOTP secrets at rest |
 | `RESEND_API_KEY` | Secret | Send login codes |
-| `EMAIL_FROM` | Var or secret | Verified Resend from-address |
+| `EMAIL_FROM` | Var (`wrangler.toml` `[vars]`) | Resend from-address (must be verified) |
 | `ACCESS_NOTIFY_EMAIL` | Var (optional) | Inbox for allowlist access alerts; defaults to admin |
 | `AUTH_DEV_MODE` | Var | `true` only for local/preview testing |
+
+`EMAIL_FROM` must live in `wrangler.toml` `[vars]` (not only the dashboard). Workers Builds redeploys replace plain vars from the config file and will drop dashboard-only values.
+
+For testing, `Our Little Tide <onboarding@resend.dev>` can send only to the Resend account inbox. For family members, verify `ourlittletide.com` at [resend.com/domains](https://resend.com/domains), then set `EMAIL_FROM = "Our Little Tide <login@ourlittletide.com>"`.
 
 ```bash
 npm install
@@ -44,7 +48,7 @@ npm run db:migrate:remote
 npx wrangler secret put SESSION_SECRET
 npx wrangler secret put TOTP_ENCRYPTION_KEY
 npx wrangler secret put RESEND_API_KEY
-# Set EMAIL_FROM in dashboard vars (or wrangler.toml [vars] after verifying the domain)
+# EMAIL_FROM is set in wrangler.toml [vars]
 ```
 
 ### Local
